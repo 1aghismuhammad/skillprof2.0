@@ -68,6 +68,19 @@ export async function GET(request, { params }) {
       );
     }
 
+    if (error.code === 'AI_QUOTA') {
+      return NextResponse.json(
+        {
+          status: 'error',
+          message: error.message,
+        },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(error.retryAfterSeconds || 1) },
+        }
+      );
+    }
+
     if (error.status === 429) {
       return NextResponse.json(
         {

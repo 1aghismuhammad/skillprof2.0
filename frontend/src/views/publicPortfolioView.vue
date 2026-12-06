@@ -107,7 +107,7 @@ watch(() => route.params.slug, load)
       <template v-else-if="data">
         <section class="hero">
           <div class="author" v-if="author">
-            <img v-if="avatarUrl" :src="avatarUrl" :alt="author.name || 'Avatar'" class="avatar" />
+            <img v-if="avatarUrl" :src="avatarUrl" :alt="author.name || 'Avatar'" class="avatar" referrerpolicy="no-referrer" />
             <div v-else class="avatar fallback">{{ (author.name || '?').slice(0, 1) }}</div>
             <div>
               <p class="author-name">{{ author.name || 'Penulis' }}</p>

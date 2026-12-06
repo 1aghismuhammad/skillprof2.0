@@ -3,6 +3,13 @@ import { getPublicPortfolioBySlug } from '@/lib/portfolio';
 
 export const dynamic = 'force-dynamic';
 
+function publicPortfolioJson(body, status) {
+  const response = NextResponse.json(body, { status });
+  response.headers.set('Cache-Control', 'no-store, max-age=0');
+  response.headers.set('Pragma', 'no-cache');
+  return response;
+}
+
 /**
  * GET /api/public/portfolios/[slug]
  * Mengambil data portofolio publik berdasarkan slug.
@@ -23,34 +30,33 @@ export async function GET(request, { params }) {
     const rawSlug = resolvedParams?.slug;
 
     if (!rawSlug || typeof rawSlug !== 'string') {
-      return NextResponse.json(
+      return publicPortfolioJson(
         { status: 'error', message: 'Portofolio publik tidak ditemukan.' },
-        { status: 404 }
+        404
       );
     }
 
     const portfolio = await getPublicPortfolioBySlug(rawSlug);
 
     if (!portfolio) {
-      return NextResponse.json(
+      return publicPortfolioJson(
         { status: 'error', message: 'Portofolio publik tidak ditemukan.' },
-        { status: 404 }
+        404
       );
     }
 
-    return NextResponse.json(
+    return publicPortfolioJson(
       {
         status: 'success',
         data: portfolio,
       },
-      { status: 200 }
+      200
     );
   } catch (error) {
     console.error('Error fetching public portfolio:', error.message);
-    return NextResponse.json(
+    return publicPortfolioJson(
       { status: 'error', message: 'Terjadi kesalahan pada server saat memuat portofolio publik.' },
-      { status: 500 }
+      500
     );
   }
 }
-

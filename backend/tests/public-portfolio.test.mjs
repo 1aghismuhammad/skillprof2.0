@@ -47,13 +47,17 @@ test('Stage 11C: Public Portfolio & Privacy Sharing Settings Test Suite', async 
 
   // Teardown hook
   t.after(async () => {
-    if (user1) {
-      await pool.query('DELETE FROM projects WHERE user_id = ?', [user1.id]);
-      await pool.query('DELETE FROM users WHERE id = ?', [user1.id]);
-    }
-    if (user2) {
-      await pool.query('DELETE FROM projects WHERE user_id = ?', [user2.id]);
-      await pool.query('DELETE FROM users WHERE id = ?', [user2.id]);
+    try {
+      if (user1) {
+        await pool.query('DELETE FROM projects WHERE user_id = ?', [user1.id]);
+        await pool.query('DELETE FROM users WHERE id = ?', [user1.id]);
+      }
+      if (user2) {
+        await pool.query('DELETE FROM projects WHERE user_id = ?', [user2.id]);
+        await pool.query('DELETE FROM users WHERE id = ?', [user2.id]);
+      }
+    } finally {
+      await pool.end();
     }
   });
 
@@ -101,34 +105,37 @@ test('Stage 11C: Public Portfolio & Privacy Sharing Settings Test Suite', async 
   );
   u2ProjectId = pU2.insertId;
 
-  // 3. Setup Skill untuk User 1
-  // Skill 1: JavaScript (active, intermediate, 85)
-  await pool.query(
-    'INSERT INTO user_skills (user_id, skill_id, proficiency_level, score, status) VALUES (?, 1, "intermediate", 85, "active")',
-    [user1.id]
-  );
-  u1SkillId1 = 1;
+  // 3. Setup Skill untuk User 1 — resolve ID dari katalog agar tahan terhadap perubahan seed
+  const [[jsSkill]] = await pool.query('SELECT id FROM skills WHERE name = ? LIMIT 1', ['JavaScript']);
+  const [[reactSkill]] = await pool.query('SELECT id FROM skills WHERE name = ? LIMIT 1', ['React']);
+  const [[nextSkill]] = await pool.query('SELECT id FROM skills WHERE name = ? LIMIT 1', ['Next.js']);
+  const [[mysqlSkill]] = await pool.query('SELECT id FROM skills WHERE name = ? LIMIT 1', ['MySQL']);
+  assert.ok(jsSkill && reactSkill && nextSkill && mysqlSkill, 'katalog skills wajib memuat JavaScript, React, Next.js, MySQL');
 
-  // Skill 2: React (active, advanced, 92)
-  await pool.query(
-    'INSERT INTO user_skills (user_id, skill_id, proficiency_level, score, status) VALUES (?, 2, "advanced", 92, "active")',
-    [user1.id]
-  );
-  u1SkillId2 = 2;
+  u1SkillId1 = jsSkill.id;
+  u1SkillId2 = reactSkill.id;
+  u1SkillIdNeedsReview = nextSkill.id;
+  u1SkillIdRejected = mysqlSkill.id;
 
-  // Skill 5: Next.js (needs_review)
   await pool.query(
-    'INSERT INTO user_skills (user_id, skill_id, proficiency_level, score, status) VALUES (?, 5, "intermediate", 75, "needs_review")',
-    [user1.id]
+    'INSERT INTO user_skills (user_id, skill_id, proficiency_level, score, status) VALUES (?, ?, "intermediate", 85, "active")',
+    [user1.id, u1SkillId1]
   );
-  u1SkillIdNeedsReview = 5;
 
-  // Skill 7: MySQL (rejected)
   await pool.query(
-    'INSERT INTO user_skills (user_id, skill_id, proficiency_level, score, status) VALUES (?, 7, "beginner", 50, "rejected")',
-    [user1.id]
+    'INSERT INTO user_skills (user_id, skill_id, proficiency_level, score, status) VALUES (?, ?, "advanced", 92, "active")',
+    [user1.id, u1SkillId2]
   );
-  u1SkillIdRejected = 7;
+
+  await pool.query(
+    'INSERT INTO user_skills (user_id, skill_id, proficiency_level, score, status) VALUES (?, ?, "intermediate", 75, "needs_review")',
+    [user1.id, u1SkillIdNeedsReview]
+  );
+
+  await pool.query(
+    'INSERT INTO user_skills (user_id, skill_id, proficiency_level, score, status) VALUES (?, ?, "beginner", 50, "rejected")',
+    [user1.id, u1SkillIdRejected]
+  );
 
   // 4. Setup Career Target untuk User 1
   const [ct1] = await pool.query(
@@ -216,6 +223,10 @@ test('Stage 11C: Public Portfolio & Privacy Sharing Settings Test Suite', async 
       { params: Promise.resolve({ slug: u1Slug }) }
     );
     assert.equal(resPub.status, 200);
+    const cacheControl200 = resPub.headers.get('cache-control') || '';
+    assert.ok(cacheControl200.includes('no-store'), '200 must include Cache-Control no-store');
+    assert.ok(cacheControl200.includes('max-age=0'), '200 must include Cache-Control max-age=0');
+    assert.equal(resPub.headers.get('pragma'), 'no-cache');
     const pubData = await resPub.json();
     assert.equal(pubData.status, 'success');
 
@@ -239,6 +250,10 @@ test('Stage 11C: Public Portfolio & Privacy Sharing Settings Test Suite', async 
       { params: Promise.resolve({ slug: 'slug-palsu-pasti-tidak-ada-12345' }) }
     );
     assert.equal(res.status, 404);
+    const cacheControl404 = res.headers.get('cache-control') || '';
+    assert.ok(cacheControl404.includes('no-store'), '404 must include Cache-Control no-store');
+    assert.ok(cacheControl404.includes('max-age=0'), '404 must include Cache-Control max-age=0');
+    assert.equal(res.headers.get('pragma'), 'no-cache');
     const body = await res.json();
     assert.equal(body.status, 'error');
     assert.equal(body.message, 'Portofolio publik tidak ditemukan.');

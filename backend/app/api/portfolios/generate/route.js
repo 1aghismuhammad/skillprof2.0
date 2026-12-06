@@ -33,12 +33,16 @@ export async function POST(request) {
   } catch (error) {
     console.error('Portfolio generate error:', error.message);
     const statusCode = error.status || 500;
+    const responseInit = { status: statusCode };
+    if (error.code === 'AI_QUOTA') {
+      responseInit.headers = { 'Retry-After': String(error.retryAfterSeconds || 1) };
+    }
     return NextResponse.json(
       {
         status: 'error',
         message: error.message || 'Terjadi kesalahan pada server saat menghasilkan draf portofolio.',
       },
-      { status: statusCode }
+      responseInit
     );
   }
 }

@@ -78,6 +78,8 @@ export const useSkillStore = defineStore('skills', () => {
       await fetchUserSkills({ status: 'active' })
     }
     bumpCompetency()
+    const { useSearchStore } = await import('./search.js')
+    useSearchStore().invalidateIndex()
     return created
   }
 
@@ -96,6 +98,8 @@ export const useSkillStore = defineStore('skills', () => {
       await fetchUserSkills({ status: 'active' })
     }
     bumpCompetency()
+    const { useSearchStore } = await import('./search.js')
+    useSearchStore().invalidateIndex()
     return updated
   }
 
@@ -103,6 +107,8 @@ export const useSkillStore = defineStore('skills', () => {
     await api.delete(`/user-skills/${id}`)
     userSkills.value = userSkills.value.filter((s) => s.id !== id && s.id !== Number(id))
     bumpCompetency()
+    const { useSearchStore } = await import('./search.js')
+    useSearchStore().invalidateIndex()
   }
 
   async function searchCatalog(query, category) {
@@ -165,6 +171,8 @@ export const useSkillStore = defineStore('skills', () => {
       }
       bumpCompetency()
       await fetchUserSkills({ status: 'active' }).catch(() => {})
+      const { useSearchStore } = await import('./search.js')
+      useSearchStore().invalidateIndex()
       return payload
     } catch (err) {
       if (err?.status === 400) {
@@ -193,6 +201,8 @@ export const useSkillStore = defineStore('skills', () => {
       }
       bumpCompetency()
       await fetchUserSkills({ status: 'active' }).catch(() => {})
+      const { useSearchStore } = await import('./search.js')
+      useSearchStore().invalidateIndex()
       return payload
     } catch (err) {
       if (err?.status === 400) {

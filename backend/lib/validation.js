@@ -573,6 +573,7 @@ export function validateProfileUpdateInput(payload) {
   }
 
   // 3. avatar_url: opsional, string atau null, maksimal 255 karakter, URL absolut http: atau https:
+  //    path wajib berakhiran ekstensi gambar yang diizinkan (.jpg/.jpeg/.png/.gif/.webp).
   if (payload.avatar_url !== undefined) {
     if (payload.avatar_url === null || payload.avatar_url === '') {
       cleanData.avatar_url = null;
@@ -587,8 +588,18 @@ export function validateProfileUpdateInput(payload) {
           const parsed = new URL(trimmed);
           if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
             errors.push('URL avatar harus menggunakan protokol http: atau https:.');
+          } else if (parsed.username || parsed.password) {
+            errors.push('URL avatar harus berupa berkas jpg, jpeg, png, gif, atau webp.');
           } else {
-            cleanData.avatar_url = trimmed;
+            const lastSegment = (parsed.pathname || '').split('/').filter(Boolean).pop() || '';
+            const lastDot = lastSegment.lastIndexOf('.');
+            const ext = lastDot > 0 ? lastSegment.slice(lastDot + 1).toLowerCase() : '';
+            const allowedExt = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+            if (!allowedExt.includes(ext)) {
+              errors.push('URL avatar harus berupa berkas jpg, jpeg, png, gif, atau webp.');
+            } else {
+              cleanData.avatar_url = trimmed;
+            }
           }
         } catch {
           errors.push('Format URL avatar tidak valid (harus merupakan URL absolut yang valid).');

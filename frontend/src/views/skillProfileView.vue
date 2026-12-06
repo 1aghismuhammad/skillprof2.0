@@ -9,10 +9,12 @@ import WorkspaceLayout from '../components/WorkspaceLayout.vue'
 import AssessmentReviewCard from '../components/AssessmentReviewCard.vue'
 import SkillCatalogPicker from '../components/SkillCatalogPicker.vue'
 import { useSkillStore } from '../stores/skills.js'
+import { useSearchStore } from '../stores/search.js'
 
 const router = useRouter()
 const route = useRoute()
 const skillStore = useSkillStore()
+const searchStore = useSearchStore()
 
 const loading = ref(false)
 const activeError = ref('')
@@ -37,11 +39,22 @@ let detailSeq = 0
 
 const LEVELS = ['beginner', 'intermediate', 'advanced']
 
-const activeSkills = computed(() => skillStore.userSkills || [])
+const allActiveSkills = computed(() => skillStore.userSkills || [])
+const activeSkills = computed(() => {
+  const keyword = searchStore.query.trim().toLowerCase()
+  if (!keyword) return allActiveSkills.value
+  return allActiveSkills.value.filter((skill) => {
+    const hay = [skill.skill_name, skill.name, skill.category]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase()
+    return hay.includes(keyword)
+  })
+})
 const pendingAssessments = computed(() => skillStore.pendingAssessments || [])
 const pendingTotal = computed(() => skillStore.pendingTotal || pendingAssessments.value.length)
 
-const excludeSkillIds = computed(() => activeSkills.value.map((s) => s.skill_id).filter((id) => id != null))
+const excludeSkillIds = computed(() => allActiveSkills.value.map((s) => s.skill_id).filter((id) => id != null))
 
 const groupedSkills = computed(() => {
   const map = new Map()
@@ -264,7 +277,7 @@ onMounted(bootstrap)
         <article class="metric-card">
           <div>
             <small>Skill Aktif</small>
-            <strong>{{ activeSkills.length }}</strong>
+            <strong>{{ allActiveSkills.length }}</strong>
             <p>{{ groupedSkills.length }} kategori</p>
           </div>
           <span class="metric-icon purple"><BrainCircuit /></span>
@@ -280,7 +293,7 @@ onMounted(bootstrap)
         <article class="metric-card">
           <div>
             <small>Rata-rata skor</small>
-            <strong>{{ formatScore(averageScore(activeSkills)) }}</strong>
+            <strong>{{ formatScore(averageScore(allActiveSkills)) }}</strong>
             <p class="balanced-note">Hanya skill ber-skor</p>
           </div>
           <span class="metric-icon blue"><ChartNoAxesColumnIncreasing /></span>
@@ -315,6 +328,11 @@ onMounted(bootstrap)
             <h2>Skill Aktif per Kategori</h2>
             <p>Dikelompokkan dari kategori katalog master di backend.</p>
           </div>
+        </div>
+
+        <div v-if="searchStore.query.trim()" class="filter-caption">
+          <p>Menampilkan skill yang cocok dengan "{{ searchStore.query }}".</p>
+          <button type="button" class="clear-filter" @click="searchStore.clearQuery()">Hapus saringan</button>
         </div>
 
         <p v-if="activeError" class="banner-error" role="alert">{{ activeError }}</p>
@@ -495,6 +513,9 @@ onMounted(bootstrap)
 .banner-error,.banner-info{padding:10px 12px;border-radius:8px;margin:0 0 12px;font-size:13px}
 .banner-error{background:#3a1f2c;color:#ffb4b4}
 .banner-info{background:#1f2a48;color:#c7cce2}
+.filter-caption{display:flex;gap:12px;align-items:center;flex-wrap:wrap;color:#aeb3cb;font-size:13px;margin:0 0 14px}
+.filter-caption p{margin:0}
+.filter-caption .clear-filter{border:0;background:transparent;color:#b58aff;cursor:pointer;font-weight:700;font-size:13px}
 .overlay{position:fixed;inset:0;background:rgba(8,10,22,.72);display:grid;place-items:center;padding:18px;z-index:40}
 .modal{width:min(640px,100%);background:#1c2038;border:1px solid #383c5e;border-radius:14px;padding:22px;position:relative;max-height:90vh;overflow:auto}
 .modal.narrow{width:min(420px,100%)}

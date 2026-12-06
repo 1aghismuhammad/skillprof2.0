@@ -3,6 +3,7 @@ import pool from '@/lib/db';
 import { getAuthenticatedUser } from '@/lib/auth';
 import { parsePositiveInt, validateUrl } from '@/lib/validation';
 import { executeProjectAnalysis } from '@/lib/ai/analyzer';
+import { tryAcquireProjectLock, releaseProjectLock } from '@/lib/ai/project-lock';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,6 +13,7 @@ export const dynamic = 'force-dynamic';
  */
 export async function POST(request, { params }) {
   let lockConnection = null;
+  let lockAcquired = false;
   let lockedProjectId = null;
 
   try {
@@ -94,17 +96,11 @@ export async function POST(request, { params }) {
       }
     }
 
-    // 4. Cegah duplicate submission request dan analisis simultan menggunakan MariaDB User Lock
-    // GET_LOCK dengan timeout 0 akan langsung mengembalikan 0 (gagal lock)
-    // jika permintaan analisis untuk proyek ini sedang diproses oleh koneksi lain.
+    // 4. Cegah analisis simultan dengan kunci advisory bersama
     lockConnection = await pool.getConnection();
-    const lockKey = `skillproof_project_analyze_${projectId}`;
-    const [lockRows] = await lockConnection.query(
-      'SELECT GET_LOCK(?, 0) AS acquired',
-      [lockKey]
-    );
+    lockAcquired = await tryAcquireProjectLock(lockConnection, projectId);
 
-    if (!lockRows[0] || lockRows[0].acquired !== 1) {
+    if (!lockAcquired) {
       lockConnection.release();
       lockConnection = null;
       return NextResponse.json(
@@ -116,6 +112,21 @@ export async function POST(request, { params }) {
       );
     }
     lockedProjectId = projectId;
+
+    // 4b. Pastikan proyek masih ada setelah kunci diperoleh (sebelum panggilan provider)
+    const [stillExists] = await lockConnection.query(
+      'SELECT id FROM projects WHERE id = ? AND user_id = ? LIMIT 1',
+      [projectId, user.id]
+    );
+    if (stillExists.length === 0) {
+      return NextResponse.json(
+        {
+          status: 'error',
+          message: 'Proyek sudah dihapus sebelum hasil analisis disimpan.',
+        },
+        { status: 409 }
+      );
+    }
 
     // 5. Jalankan orkestrasi analisis AI dan persistensi transaksional
     const result = await executeProjectAnalysis({
@@ -142,6 +153,33 @@ export async function POST(request, { params }) {
           message: 'Layanan analisis AI belum dikonfigurasi (AI_API_KEY tidak tersedia).',
         },
         { status: 503 }
+      );
+    }
+
+    if (error.code === 'AI_QUOTA') {
+      return NextResponse.json(
+        {
+          status: 'error',
+          message: error.message,
+        },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(error.retryAfterSeconds || 1) },
+        }
+      );
+    }
+
+    if (
+      error.code === 'PROJECT_DELETED' ||
+      error.code === 'ER_NO_REFERENCED_ROW_2' ||
+      error.errno === 1452
+    ) {
+      return NextResponse.json(
+        {
+          status: 'error',
+          message: 'Proyek sudah dihapus sebelum hasil analisis disimpan.',
+        },
+        { status: 409 }
       );
     }
 
@@ -173,11 +211,13 @@ export async function POST(request, { params }) {
       { status: 500 }
     );
   } finally {
-    if (lockConnection && lockedProjectId) {
-      try {
-        await lockConnection.query('SELECT RELEASE_LOCK(?)', [`skillproof_project_analyze_${lockedProjectId}`]);
-      } catch (err) {
-        console.error('Error releasing analyze lock:', err.message);
+    if (lockConnection) {
+      if (lockAcquired && lockedProjectId) {
+        try {
+          await releaseProjectLock(lockConnection, lockedProjectId);
+        } catch (err) {
+          console.error('Error releasing analyze lock:', err.message);
+        }
       }
       lockConnection.release();
     }

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import pool from '@/lib/db';
 import { getAuthenticatedUser } from '@/lib/auth';
 import { parsePositiveInt, validateProjectInput } from '@/lib/validation';
+import { tryAcquireProjectLock, releaseProjectLock } from '@/lib/ai/project-lock';
 
 export const dynamic = 'force-dynamic';
 
@@ -82,6 +83,9 @@ export async function GET(request, { params }) {
  */
 export async function PUT(request, { params }) {
   let connection = null;
+  let lockAcquired = false;
+  let projectId = null;
+
   try {
     const user = await getAuthenticatedUser(request);
 
@@ -93,7 +97,7 @@ export async function PUT(request, { params }) {
     }
 
     const { id } = await params;
-    const projectId = parsePositiveInt(id);
+    projectId = parsePositiveInt(id);
 
     if (!projectId) {
       return NextResponse.json(
@@ -154,6 +158,19 @@ export async function PUT(request, { params }) {
     }
 
     connection = await pool.getConnection();
+    lockAcquired = await tryAcquireProjectLock(connection, projectId);
+
+    if (!lockAcquired) {
+      return NextResponse.json(
+        {
+          status: 'error',
+          code: 'PROJECT_ANALYSIS_IN_FLIGHT',
+          message: 'Proyek sedang dianalisis. Tunggu sampai analisis selesai sebelum mengubah data.',
+        },
+        { status: 409 }
+      );
+    }
+
     await connection.beginTransaction();
 
     // 3. Jalankan query UPDATE dengan parameter binding dan proteksi user_id
@@ -229,6 +246,13 @@ export async function PUT(request, { params }) {
     );
   } finally {
     if (connection) {
+      if (lockAcquired && projectId) {
+        try {
+          await releaseProjectLock(connection, projectId);
+        } catch (err) {
+          console.error('Error releasing update lock:', err.message);
+        }
+      }
       connection.release();
     }
   }
@@ -240,6 +264,10 @@ export async function PUT(request, { params }) {
  * Bukti terkait akan otomatis terhapus secara CASCADE di database.
  */
 export async function DELETE(request, { params }) {
+  let connection = null;
+  let lockAcquired = false;
+  let projectId = null;
+
   try {
     const user = await getAuthenticatedUser(request);
 
@@ -251,7 +279,7 @@ export async function DELETE(request, { params }) {
     }
 
     const { id } = await params;
-    const projectId = parsePositiveInt(id);
+    projectId = parsePositiveInt(id);
 
     if (!projectId) {
       return NextResponse.json(
@@ -260,8 +288,20 @@ export async function DELETE(request, { params }) {
       );
     }
 
-    // Jalankan DELETE dengan parameter binding dan pembatasan kepemilikan user_id
-    const [result] = await pool.query(
+    connection = await pool.getConnection();
+    lockAcquired = await tryAcquireProjectLock(connection, projectId);
+
+    if (!lockAcquired) {
+      return NextResponse.json(
+        {
+          status: 'error',
+          message: 'Proyek sedang dianalisis. Tunggu sampai analisis selesai sebelum menghapus.',
+        },
+        { status: 409 }
+      );
+    }
+
+    const [result] = await connection.query(
       'DELETE FROM projects WHERE id = ? AND user_id = ?',
       [projectId, user.id]
     );
@@ -286,5 +326,16 @@ export async function DELETE(request, { params }) {
       { status: 'error', message: 'Terjadi kesalahan pada server saat menghapus proyek.' },
       { status: 500 }
     );
+  } finally {
+    if (connection) {
+      if (lockAcquired && projectId) {
+        try {
+          await releaseProjectLock(connection, projectId);
+        } catch (err) {
+          console.error('Error releasing delete lock:', err.message);
+        }
+      }
+      connection.release();
+    }
   }
 }

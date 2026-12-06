@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useProjectStore } from '../stores/projects.js'
+import { useSearchStore } from '../stores/search.js'
 import { isHttpUrl } from '../lib/url.js'
 import WorkspaceLayout from '../components/WorkspaceLayout.vue'
 import {
@@ -19,8 +20,8 @@ const FILTERS = [
 const router = useRouter()
 const route = useRoute()
 const projectStore = useProjectStore()
+const searchStore = useSearchStore()
 
-const searchQuery = ref('')
 const selectedFilter = ref('all')
 const showFilter = ref(false)
 const showAddModal = ref(false)
@@ -74,7 +75,7 @@ const statusClass = (projectId) => {
 }
 
 const filteredProjects = computed(() => {
-  const keyword = searchQuery.value.toLowerCase().trim()
+  const keyword = searchStore.query.toLowerCase().trim()
   return projectStore.projects.filter((project) => {
     const searchable = [project.title, project.description].join(' ').toLowerCase()
     const matchesSearch = !keyword || searchable.includes(keyword)
@@ -98,9 +99,14 @@ const visibleProjects = computed(() => {
 
 const isEmptyCatalog = computed(() => !loadingList.value && !listError.value && projectStore.projects.length === 0)
 
-watch([searchQuery, selectedFilter], () => {
+watch([() => searchStore.query, selectedFilter], () => {
   currentPage.value = 1
 })
+
+function clearFilters() {
+  searchStore.clearQuery()
+  selectedFilter.value = 'all'
+}
 
 async function loadProjects() {
   loadingList.value = true
@@ -384,7 +390,12 @@ onMounted(() => {
         <div class="toolbar">
           <label class="project-search">
             <Search />
-            <input v-model="searchQuery" placeholder="Cari proyek (judul atau deskripsi)" aria-label="Search your projects" />
+            <input
+              :value="searchStore.query"
+              placeholder="Cari proyek (judul atau deskripsi)"
+              aria-label="Search your projects"
+              @input="searchStore.setQuery($event.target.value)"
+            />
           </label>
 
           <div class="filter-wrap" @click.stop>
@@ -412,9 +423,9 @@ onMounted(() => {
         <p v-if="listError" class="banner-error" role="alert">{{ listError }}</p>
         <p v-if="loadingList" class="banner-info">Memuat proyek…</p>
 
-        <div v-if="searchQuery || selectedFilter !== 'all'" class="result-caption">
+        <div v-if="searchStore.query || selectedFilter !== 'all'" class="result-caption">
           Menampilkan {{ filteredProjects.length }} proyek
-          <button type="button" @click="searchQuery = ''; selectedFilter = 'all'">Clear filters</button>
+          <button type="button" @click="clearFilters">Clear filters</button>
         </div>
 
         <div v-if="visibleProjects.length" class="project-grid">

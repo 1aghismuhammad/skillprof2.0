@@ -130,6 +130,7 @@ function handleSkip() {
                   v-if="avatarPreview"
                   :src="avatarPreview"
                   alt="Pratinjau avatar"
+                  referrerpolicy="no-referrer"
                   @error="onAvatarError"
                 />
                 <span v-else-if="previewInitials" class="photo-initials">{{ previewInitials }}</span>

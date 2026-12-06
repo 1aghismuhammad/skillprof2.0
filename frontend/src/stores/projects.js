@@ -46,6 +46,8 @@ export const useProjectStore = defineStore('projects', () => {
     const created = res.data.data
     const item = toListItem(created)
     projects.value = [item, ...projects.value.filter((p) => p.id !== item.id)]
+    const { useSearchStore } = await import('./search.js')
+    useSearchStore().invalidateIndex()
     return created
   }
 
@@ -59,6 +61,8 @@ export const useProjectStore = defineStore('projects', () => {
     } else {
       projects.value.unshift(item)
     }
+    const { useSearchStore } = await import('./search.js')
+    useSearchStore().invalidateIndex()
     return updated
   }
 
@@ -83,6 +87,8 @@ export const useProjectStore = defineStore('projects', () => {
     delete nextAnalyzing[key]
     analyzing.value = nextAnalyzing
     useSkillStore().bumpCompetency()
+    const { useSearchStore } = await import('./search.js')
+    useSearchStore().invalidateIndex()
   }
 
   /** shortcut: N+1 per project on list page — upgrade via BE-GAP-04 */

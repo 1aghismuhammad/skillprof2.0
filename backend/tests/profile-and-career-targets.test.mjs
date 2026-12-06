@@ -151,6 +151,49 @@ test('Stage 8: Profile & Career Target Management Test Suite', async (t) => {
     assert.equal(resJs.status, 400);
   });
 
+  await t.test('6b. PUT /api/profile enforces avatar image extension whitelist', async () => {
+    // Set baseline avatar for regression checks
+    const baseline = await profileRoute.PUT(
+      createJsonRequest('http://localhost/api/profile', 'PUT', token1, {
+        name: 'Mahasiswa Avatar Baseline',
+        avatar_url: 'https://images.example.com/updated.png',
+      })
+    );
+    assert.equal(baseline.status, 200);
+
+    const resQuery = await profileRoute.PUT(
+      createJsonRequest('http://localhost/api/profile', 'PUT', token1, {
+        name: 'Mahasiswa Avatar Baseline',
+        avatar_url: 'https://example.com/a.png?x=1',
+      })
+    );
+    assert.equal(resQuery.status, 200);
+    const queryBody = await resQuery.json();
+    assert.equal(queryBody.data.avatar_url, 'https://example.com/a.png?x=1');
+
+    const rejectCases = [
+      'https://example.com/a.svg',
+      'https://example.com/a.html',
+      'https://example.com/avatar',
+    ];
+
+    for (const badUrl of rejectCases) {
+      const resBad = await profileRoute.PUT(
+        createJsonRequest('http://localhost/api/profile', 'PUT', token1, {
+          name: 'Mahasiswa Avatar Baseline',
+          avatar_url: badUrl,
+        })
+      );
+      assert.equal(resBad.status, 400, `must reject ${badUrl}`);
+      const [dbRows] = await pool.query('SELECT avatar_url FROM users WHERE id = ?', [user1.id]);
+      assert.equal(
+        dbRows[0].avatar_url,
+        'https://example.com/a.png?x=1',
+        `avatar_url must remain unchanged after rejecting ${badUrl}`
+      );
+    }
+  });
+
   await t.test('7. PUT /api/profile accepts null on bio and avatar_url to clear them', async () => {
     const res = await profileRoute.PUT(
       createJsonRequest('http://localhost/api/profile', 'PUT', token1, {

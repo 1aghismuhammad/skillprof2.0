@@ -6,8 +6,9 @@ import { useProjectStore } from '../stores/projects.js'
 import {
   LayoutDashboard, UserRound, FolderKanban, BrainCircuit,
   ChartNoAxesColumnIncreasing, Target, GraduationCap, Lightbulb,
-  TrendingUp, BriefcaseBusiness, Settings, LogOut, Search, Bell, X,
+  TrendingUp, BriefcaseBusiness, Settings, LogOut, Bell, X,
 } from 'lucide-vue-next'
+import WorkspaceSearch from './WorkspaceSearch.vue'
 
 defineProps({ active: { type: String, default: '' } })
 const router = useRouter()
@@ -89,9 +90,7 @@ function dismissNotice() {
 
     <main class="workspace-main">
       <header class="workspace-topbar">
-        <div class="workspace-search">
-          <Search :size="19" /><input placeholder="Search projects, skills, or anything" /><kbd>⌘ K</kbd>
-        </div>
+        <WorkspaceSearch />
         <div class="workspace-user-area">
           <span v-if="analyzingCount > 0" class="ai-pill" aria-live="polite">
             <BrainCircuit :size="14" />

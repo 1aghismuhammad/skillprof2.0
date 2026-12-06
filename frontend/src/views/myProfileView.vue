@@ -49,7 +49,7 @@ function editProfile() {
       <article class="profile-card">
         <div class="identity-section">
           <div class="large-avatar">
-            <img v-if="avatarUrl" :src="avatarUrl" alt="Profile photo" />
+            <img v-if="avatarUrl" :src="avatarUrl" alt="Profile photo" referrerpolicy="no-referrer" />
             <span v-else>{{ initials }}</span>
           </div>
           <div class="identity-copy">
